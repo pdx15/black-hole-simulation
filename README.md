@@ -1,0 +1,157 @@
+# Kerr Black Hole Simulation
+
+Real-time, physically based visualization of a rotating (Kerr) black hole, rendered entirely in the browser with WebGL2. For every pixel, the fragment shader integrates a null geodesic backwards in time through the curved spacetime of a spinning black hole — no precomputed textures, no canned video: the shadow, the photon ring, the Einstein ring, the secondary image of the accretion disk, and the Doppler beaming all fall out of the geodesic integration itself.
+
+**Live demo → https://pdx15.github.io/black-hole-simulation/**
+
+All quantities are expressed in geometrized units, **G = c = M = 1**, so lengths are in units of the black hole mass M and the spin is the dimensionless `a/M`.
+
+> The on-screen user interface is currently in Russian; this README documents the same controls and physics in English.
+
+---
+
+## Local development
+
+Requirements: **Node.js 20+** (developed and deployed with Node 22) and npm.
+
+```bash
+# 1. Install dependencies (reproducible install from package-lock.json)
+npm ci
+
+# 2. Start the dev server with hot reload
+npm run dev          # → http://localhost:5173
+
+# 3. Type-check (TypeScript strict mode, no emit)
+npx tsc --noEmit
+
+# 4. Production build (single self-contained dist/index.html)
+npm run build
+
+# 5. Preview the production build locally
+npm run preview      # → http://localhost:4173
+```
+
+The build uses `vite-plugin-singlefile`, so `dist/index.html` (~248 kB, ~77 kB gzipped) contains the whole application — JS, CSS and shaders inlined. You can open that file directly from disk or serve it from any static host.
+
+Optional URL parameter: `?scale=0.5` forces a fixed internal render scale between `0.1` and `1` instead of the adaptive one (useful for benchmarking or weak GPUs).
+
+### Requirements in the browser
+
+* **WebGL2** with hardware acceleration enabled.
+* `EXT_color_buffer_float` / `EXT_color_buffer_half_float` enable the HDR path; without them the renderer falls back to 8-bit LDR automatically (the HUD shows `LDR`).
+* If WebGL2 is unavailable, the app shows an explanatory error overlay instead of a blank canvas.
+
+---
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Drag (mouse / touch) | Orbit the camera around the hole, with inertia after release |
+| Wheel / pinch | Zoom (camera distance clamped to 4.5–120 M) |
+| Settings button (top right) | Open/close the control panel |
+| Preset view chips | Equator, tilt 12°, tilt 35°, along the axis, from below, close-up |
+
+### Control panel
+
+* **Spin `a/M`** — 0 … 0.998 (extremal limit is excluded to stay numerically stable).
+* **Disk temperature** — 2500 … 14000 K, sets the blackbody temperature scale of the disk.
+* **Exposure** — ×0.3 … ×3.
+* **Bloom** — 0 … 2, strength of the two-scale glare pass.
+* **Time speed** — ×0 … ×4, controls the accretion-disk advection speed.
+* **Toggles** — accretion disk, celestial grid (shows the lensing of latitude/longitude lines), automatic camera orbit.
+* **Quality** — Auto / Low / Mid / High. Auto adapts the internal resolution from a frame-time EMA to keep the frame rate smooth.
+* **"How it works"** — in-app explanation of the physics being rendered.
+
+A HUD in the bottom-left corner always shows the analytic parameters for the current spin (see below), the camera distance in M and the inclination in degrees.
+
+---
+
+## What the simulation computes
+
+### Spacetime and ray tracing
+
+* **Kerr metric** in **Kerr–Schild coordinates**, written as `gμν = ημν + f lμ lν`. The continuous field `f` and null form `lμ` are obtained analytically from the Cartesian Kerr–Schild position, so no coordinate singularities or branch cuts appear during integration.
+* Photon motion is integrated as **Hamilton's equations** with the Hamiltonian `H = ½ g^μν pμ pν`, using a midpoint (RK2) scheme with a radius-adaptive step. Rays start at the camera and are traced **backwards** in time; the conserved photon energy is solved from the null condition at the camera.
+* Up to **340 integration steps** per pixel. A ray terminates when it falls under the horizon (shadow), intersects the equatorial plane (disk), or escapes past `r = 20 M` (outer disk edge + 2 M) and is used to sample the sky.
+
+### Emergent observational effects
+
+* **Black hole shadow** and the **photon ring** at the critical impact parameter (numerically consistent with `3√3 M ≈ 5.196 M` at `a = 0`).
+* **Gravitational lensing** of the background sky: the Einstein ring, multiply imaged stars, and the **secondary and higher-order images** of the accretion disk appearing above and below the shadow.
+* **Frame dragging (Lense–Thirring)**: increasing the spin flattens the shadow and shifts it in the direction of rotation. The spin axis points along +Z.
+* **Celestial grid** overlay: latitude/longitude lines of the sky sphere, so the lensing distortion can be seen directly.
+
+### Accretion disk
+
+* **Thin, Keplerian, optically thick** disk in the equatorial plane, extending from the **ISCO** out to `r = 18 M`, with a soft radial taper at the outer edge.
+* **Novikov–Thorne-like flux profile** `F(r) ∝ r⁻³ (1 − 0.8 √(r_isco / r))`, normalized to its own maximum and converted to a local temperature via `T ∝ F^{1/4}`.
+* **Blackbody colour** from a Planckian locus approximation, so the inner disk is blue-white and the outer disk orange-red; the temperature scale is user-controlled.
+* **Full relativistic frequency shift** per ray, `g = 1 / [uᵗ (1 − Ω L_z / E)]`, combining the Keplerian orbital motion and the gravitational redshift. The observed colour is `T_obs = g·T_emit` and the brightness is amplified by **`g⁴` (relativistic beaming)**, so the approaching side is much brighter and bluer than the receding one.
+* **Animated turbulence**: a multi-octave value-noise texture sheared by the Keplerian angular velocity `Ω(r)`, temporally cross-faded between two phases so the differential rotation (inner rings orbiting faster) stays visible without artefacts.
+* **Optically thin gas corona** above and below the disk plane, with a grazing-angle path length so the disk is seen edge-on through a thin glowing halo.
+
+### Background sky
+
+* Procedurally generated **star field** in three depth layers with per-star colour temperature, brightness distribution and resolution-aware anti-aliasing of sub-pixel stars.
+* Procedural **Milky Way band** with fBm clouds and dust lanes, oriented at an arbitrary galactic pole.
+
+### Image pipeline
+
+* HDR rendering to `RGBA16F` targets (with automatic LDR fallback).
+* **Two-scale bloom**: bright-pass extraction, separable Gaussian blur at 1/4 and 1/16 resolution, additive composite.
+* **ACES filmic tone mapping**, gamma correction and per-pixel dithering to avoid banding in the dark sky.
+* **Adaptive resolution scaling** with quality presets and frame-time feedback.
+
+### Analytic read-outs (HUD)
+
+Computed exactly in closed form in `src/gl/physics.ts` for the current spin, and cross-checked against the values visualised on screen:
+
+| Quantity | Formula | Value at `a = 0.95` |
+| --- | --- | --- |
+| Event horizon `r₊` | `1 + √(1 − a²)` | 1.312 |
+| ISCO (prograde) | Bardeen–Press–Teukolsky | 1.937 |
+| Photon orbit, prograde | `2(1 + cos(⅔ arccos(−a)))` | 1.386 |
+| Photon orbit, retrograde | `2(1 + cos(⅔ arccos(+a)))` | 3.955 |
+| Ergosphere (equator) | `2M` (independent of spin) | 2.000 |
+
+At `a = 0` these reduce to the Schwarzschild values `r₊ = 2M`, `ISCO = 6M`, photon sphere `3M`, and the shadow radius becomes `3√3 M`.
+
+---
+
+## Project structure
+
+```
+├── index.html                    # Vite entry point (Russian-language UI title)
+├── vite.config.ts                # React + Tailwind + singlefile, base "./", "@" → src alias
+├── .github/workflows/
+│   └── deploy-pages.yml          # type-check → build → publish to GitHub Pages
+└── src/
+    ├── main.tsx                  # React bootstrap
+    ├── index.css                 # Tailwind entry
+    ├── App.tsx                   # UI, control panel, camera controls, render loop, HUD
+    ├── utils/cn.ts               # class-name helper
+    └── gl/
+        ├── physics.ts            # closed-form Kerr quantities (horizon, ISCO, photon orbits, flux peak)
+        ├── renderer.ts           # WebGL2 setup, render targets, HDR/bloom/tonemap passes
+        └── shaders.ts            # GLSL: geodesic integrator, disk emission, sky, bloom, ACES
+```
+
+Tech stack: **React 19**, **TypeScript 5.9** (strict), **Vite 7**, **Tailwind CSS 4**, raw **WebGL2** (no 3D library).
+
+---
+
+## Deployment
+
+Deployment to GitHub Pages is fully automated by `.github/workflows/deploy-pages.yml`: every push to `main` (or a manual `workflow_dispatch`) runs `npm ci`, `npx tsc --noEmit`, `npm run build` and publishes `dist` as a Pages artifact using the official `configure-pages` / `upload-pages-artifact` / `deploy-pages` actions.
+
+Because `base: "./"` is set in `vite.config.ts`, the bundle works both under the `/black-hole-simulation/` sub-path on Pages and when the built HTML is opened from the local filesystem. To host it elsewhere, just upload `dist/index.html`.
+
+---
+
+## Notes and limitations
+
+* The disk is geometrically thin and optically thick (a plane with alpha blending) plus an emissive corona — this is a deliberate trade-off for real-time rendering, not a full radiative-transfer solution.
+* The ISCO in the shader is the prograde value; the retrograde ISCO is not modelled.
+* Integration is RK2 with a fixed maximum step count, so near-extremal spins (`a → 1`) are excluded (`a ≤ 0.998`) to avoid geodesics that stall at the horizon.
+* Coordinates are Cartesian Kerr–Schild with the spin axis along +Z, so the "up" direction on screen is the black hole's rotation axis.
