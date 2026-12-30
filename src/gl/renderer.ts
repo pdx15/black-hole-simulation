@@ -12,6 +12,7 @@ export interface RenderState {
   bloom: number;
   disk: boolean;
   jet: boolean;
+  jetPower: number; // относительная мощность струи (0.2 … 2)
   grid: boolean;
   fov: number; // градусы, вертикальный
   scale: number; // масштаб разрешения основного прохода (0..1)
@@ -262,6 +263,7 @@ export class BlackHoleRenderer {
     this.u1(p, "uTemp", s.temp);
     this.u1(p, "uDisk", s.disk ? 1 : 0);
     this.u1(p, "uJet", s.jet ? 1 : 0);
+    this.u1(p, "uJetPower", Math.max(s.jetPower, 0));
     // струя простирается далеко вдоль оси — луч должен успеть её пройти
     this.u1(p, "uEsc", s.jet ? 36 : 20);
     this.u1(p, "uGrid", s.grid ? 1 : 0);

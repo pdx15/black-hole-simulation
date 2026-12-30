@@ -60,6 +60,7 @@ Optional URL parameter: `?scale=0.5` forces a fixed internal render scale betwee
 * **Exposure** — ×0.3 … ×3.
 * **Bloom** — 0 … 2, strength of the two-scale glare pass.
 * **Time speed** — ×0 … ×4, controls the accretion-disk advection speed.
+* **Jet power** — ×0.2 … ×2, shown when the jet is enabled; scales its emissivity and terminal Lorentz factor.
 * **Toggles** — accretion disk, relativistic jet, celestial grid (shows the lensing of latitude/longitude lines), automatic camera orbit.
 * **Quality** — Auto / Low / Mid / High. Auto adapts the internal resolution from a frame-time EMA to keep the frame rate smooth.
 * **"How it works" / "Как это устроено"** — in-app explanation of the physics being rendered, in the selected language.
@@ -94,20 +95,28 @@ A HUD in the bottom-left corner always shows the analytic parameters for the cur
 
 ### Relativistic jet
 
-A two-component, optically thin outflow along the spin axis, switched on by the **Relativistic jet** toggle next to the accretion disk:
+A two-component (spine + sheath), optically thin synchrotron outflow along the spin axis, switched on by the **Relativistic jet** toggle next to the accretion disk, with a **Jet power** slider that appears right below it.
 
-* **Two-component structure (spine–sheath)** — a fast spine with Lorentz factor `γ = 5` surrounded by a slower sheath with `γ = 1.7`, both with `β = √(1 − 1/γ²)`. The sheath dominates the off-axis view, the spine the beamed core — the same spine–sheath architecture seen in GRMHD models.
-* **Parabolic collimation** `R(z) = R₀ + k√(z − z₀)`, with the launching radius tied to the horizon scale (`z₀ ≈ 1.15 r₊`) and a bright acceleration zone just above the base; the jet is bipolar (±Z, the spin axis).
-* **Relativistic beaming** — for each ray the viewing angle `θ` between the local flow direction and the direction to the observer gives the Doppler factor `δ = 1/[γ(1 − β cos θ)]`, and the observed specific intensity scales as `I_obs = δ^(3+α) I_emit` with synchrotron index `α = 0.7`. The approaching jet is therefore strongly brightened and blue-shifted, the counter-jet is de-boosted almost to invisibility.
-* **Toroidal rotation** — the flow carries a `v_φ` component (stronger for larger spin), so the emitter velocity is not purely axial: the Doppler boost varies around the jet and the two sides differ in brightness.
-* **Gravitational redshift of the launch region** via the lapse factor, applied together with the Doppler shift (`ν_obs/ν_emit = δ·lapse/γ`), which also drives the colour ramp (blue-white when boosted, dim and reddish when de-boosted).
-* **Advected structure** — knots from fBm noise and helical field lines with azimuthal dependence (`m = 2`) move outwards at the flow speed, so the jet visibly streams; the emissivity falls as `z^-1.25` with a bright base.
-* **Integrated along the geodesics** — the jet is volume-emitted inside the same ray-marched geodesics as everything else, so it is gravitationally lensed and correctly occluded by the optically thick disk (transmittance `T` is applied to the jet emission).
-* When the jet is enabled, rays are traced out to `r = 36 M` (instead of `20 M`) so the whole outflow is traversed.
+**Kinematics**
 
-Locally the dynamic range is compressed with a smooth `tanh` knee applied to the booster (`cap` per component): below the knee the physical `δ^(3+α)` is used unchanged, above it the value saturates — the same idea as filmic tone mapping of the final frame, without which a beamed jet would reach factors of thousands.
+* **Magnetospheric rotation** — the plasma rotates with the field at `Ω_H = a/(2r₊)`, stays in corotation inside the light cylinder `R_LC = 1/Ω_H` and falls off as `v_φ = Ω_Hρ/[1 + (ρ/R_LC)²]` outside it. At `a = 0` there is no magnetospheric rotation, so the flow is purely axial; raising the spin twists it into a helix.
+* **Acceleration** — the bulk Lorentz factor grows along the jet, `Γ(z)` from `Γ₀ = 2` (spine) / `1.15` (sheath) to a terminal value set by the power slider (`Γ∞ = 4 + 4·power`); the toroidal component is capped so the total speed stays below `c`.
+* **Collimation** — paraboloidal, `R(z) = R₀ + k√(z − z₀)`, with `R₀ = 0.75 M` and the launch height tied to the horizon scale `z₀ ≈ 1.15 r₊`; the outflow is bipolar (`±Z`).
 
-### Background sky
+**Observed radiation**
+
+* **Relativistic beaming** — per ray `δ = 1/[γ(1 − β cos θ)]` and `I_obs = δ^(3+α) I_emit` with synchrotron index `α = 0.6`; the approaching jet is strongly brightened, the counter-jet de-boosted.
+* **Gravitational redshift** — the exact Kerr lapse on the axis, `α = √(1 − 2r/(r² + a²))`, which vanishes at the horizon; the total shift is `ν_obs/ν_emit = δ·α`.
+* **Synchrotron spectrum** — a power law with self-absorption below a turnover and an exponential cutoff above it, evaluated in the R/G/B channels at the Doppler-shifted frequencies: `x = ν_ch/(δ·α)`. Colour therefore changes because the spectral breaks move with the shift, not because a colour ramp was tuned. The intrinsic spectrum is red-weighted, so a side-on (de-boosted) jet looks orange, the approaching jet is beamed and blue-white, and the counter-jet is dim and reddened.
+* **Jet power** — the slider (×0.2 … ×2) scales both the emissivity and the terminal Lorentz factor. On top of it the Blandford–Znajek contribution scales as `P_BZ ∝ Ω_H²`, so a non-rotating hole keeps only a weak disk-driven (Blandford–Payne-like) jet — with `a = 0` about a quarter of the `a ≈ 1` brightness.
+* **Emissivity structure** — `n·B^(1+α)`-like falloff with the expansion `∝ (R₀/R)^2.6`, a bright acceleration zone at the base, fBm knots (internal shocks) and `m = 2` helical field lines advected outward at the local flow speed.
+* **Volume integration** — the jet is emitted along the same ray-marched geodesics as everything else, so it is gravitationally lensed and attenuated by the optically thick disk; rays are traced out to `r = 36 M` when the jet is enabled.
+
+Extreme dynamic range is compressed with a smooth `tanh` knee on the beaming factor: the physical `δ^(3+α)` is used below the knee and saturates above it — the same role filmic tone mapping plays for the final frame.
+
+Measured with a JS port of the same math (no GPU in CI): side-on brightness ≈ 0.19 (`a = 0`) / 0.28 (`a = 0.95`) / 0.34 (`a = 0.998`), on-axis ≈ 10–38, and the power slider spans a factor of ≈ 11 in brightness.
+
+### Background sky### Background sky
 
 * Procedurally generated **star field** in three depth layers with per-star colour temperature, brightness distribution and resolution-aware anti-aliasing of sub-pixel stars.
 * Procedural **Milky Way band** with fBm clouds and dust lanes, oriented at an arbitrary galactic pole.
@@ -172,6 +181,6 @@ Because `base: "./"` is set in `vite.config.ts`, the bundle works both under the
 
 * The disk is geometrically thin and optically thick (a plane with alpha blending) plus an emissive corona — this is a deliberate trade-off for real-time rendering, not a full radiative-transfer solution.
 * The ISCO in the shader is the prograde value; the retrograde ISCO is not modelled.
-* The jet is emissivity-based (no radiative transfer, no magnetic field evolution): velocities, collimation, beaming and the Doppler/gravitational shifts are physical, but the absolute surface brightness is a tuned constant, and the extreme beaming range is softly saturated for display.
+* The jet is emissivity-based (no radiative transfer, no MHD evolution): the rotation law, acceleration, collimation, beaming, Doppler/gravitational shifts and the spectral shape are physical, but the absolute emissivity normalization and the radial emissivity index (2.6) are parameters, and the extreme beaming range is softly saturated for display.
 * Integration is RK2 with a fixed maximum step count, so near-extremal spins (`a → 1`) are excluded (`a ≤ 0.998`) to avoid geodesics that stall at the horizon.
 * Coordinates are Cartesian Kerr–Schild with the spin axis along +Z, so the "up" direction on screen is the black hole's rotation axis.

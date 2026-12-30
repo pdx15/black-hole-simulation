@@ -30,6 +30,7 @@ uniform float uFpk;      // максимум потока диска (норми
 uniform float uTemp;     // пиковая температура диска, K
 uniform float uDisk;
 uniform float uJet;      // вкл/выкл релятивистская струя
+uniform float uJetPower; // мощность струи (множитель к излучательной способности)
 uniform float uEsc;      // радиус выхода луча (зависит от наличия струи)
 uniform float uGrid;
 uniform float uHdrScale;
@@ -198,28 +199,67 @@ vec4 diskEmission(vec3 xc, vec3 pc, float E) {
 }
 
 // ---------------------------------------------------------------- релятивистская струя
-// Двухкомпонентная модель (spine–sheath), как в GRMHD-моделях: быстрая спина с
-// сильным доплеровским бустом и более медленная оболочка, доминирующая сбоку.
+// Кинематика — вращающаяся магнитосфера Керра: угловая скорость горизонта
+// Ω_H = a / (2 r₊), световой цилиндр R_LC = 1/Ω_H, тороидальная скорость
+// v_φ = Ω_H ρ / (1 + (ρ/R_LC)²) (корotation внутри цилиндра, спад ∝ 1/ρ снаружи).
+// Поток ускоряется по длине от Γ₀ у основания до Γ∞ вдали. Наблюдаемые
+// величины: сдвиг частоты δ·lapse, усиление δ^(3+α), синхротронный спектр
+// с самопоглощением и обрывом (поэтому цвет следует за сдвигом).
 const float JET_ZMAX  = 32.0;   // полудлина струи, M
-const float JET_G_FAST = 5.0;   // лоренц-фактор спины
-const float JET_G_SLOW = 1.7;   // лоренц-фактор оболочки
-const float JET_ALPHA = 0.7;    // спектральный индекс синхротронного спектра
+const float JET_R0    = 0.75;   // радиус основания, M
+const float JET_ALPHA = 0.6;    // спектральный индекс синхротронного спектра
+const float JET_G0    = 2.0;    // Лоренц-фактор спины у основания
+const float JET_G0_SH = 1.15;   // Лоренц-фактор оболочки у основания
+const float JET_EMIS  = 30.0;    // нормировка светимости (согласована с диском)
+const float OMEGA_MAX = 0.4690; // Ω_H при a = 0.998 — нормировка мощности BZ
 
-// Параболическая коллимация: R(z) ∝ sqrt(z - z0)
+// Параболическая коллимация магнитно-доминированного потока: R(z) ∝ √(z − z₀)
 float jetRadius(float az, float z0) {
-  return 0.75 + 1.05 * sqrt(max(az - z0, 0.0));
+  return JET_R0 + 1.05 * sqrt(max(az - z0, 0.0));
 }
 
 // Мягкое ограничение динамического диапазона: до предела значение равно
-// физическому δ^(3+α), выше — плавно насыщается (так же, как тонмаппинг кадра).
+// физическому δ^(3+α), выше — плавно насыщается (как тонмаппинг кадра).
 float softCap(float x, float cap) {
   return cap * tanh(x / cap);
 }
 
-// Доплеровский фактор δ = 1 / [γ (1 − β cos θ)] и наблюдаемое усиление δ^(3+α)
+// Наблюдаемое усиление для оптически тонкого синхротронного источника:
+// I_obs = δ^(3+α) I_emit, δ = 1 / [γ (1 − β cos θ)]
 float jetBeam(float gamma, float beta, float cosT, float cap) {
   float delta = 1.0 / (gamma * (1.0 - beta * cosT));
   return max(softCap(pow(clamp(delta, 0.02, 20.0), 3.0 + JET_ALPHA), cap), 0.004);
+}
+
+// Направление движения плазмы с учётом вращения магнитосферы и полный сдвиг
+// частоты ν_obs/ν_emit = δ·lapse (доплеровский + гравитационный).
+void jetFlow(float gamma, float rho, float sgn, float omegaH, vec3 phiHat, vec3 toObs,
+             float lapse, out float beta, out float cosT, out float shift) {
+  beta = sqrt(1.0 - 1.0 / (gamma * gamma));
+  float rlc = omegaH > 1e-3 ? 1.0 / omegaH : 1.0e4;
+  float rr = rho / rlc;
+  float vphi = omegaH * rho / (1.0 + rr * rr);
+  // тороидальная компонента не может «съесть» весь бюджет скорости потока
+  float bphi = min(vphi, 0.7 * beta);
+  float bpol = sqrt(max(beta * beta - bphi * bphi, 0.0));
+  vec3 bHat = normalize(vec3(0.0, 0.0, sgn) * bpol + phiHat * bphi);
+  cosT = dot(bHat, toObs);
+  shift = clamp(lapse / (gamma * (1.0 - beta * cosT)), 0.05, 8.0);
+}
+
+// Синхротронный спектр в системе источника: самопоглощение ниже x_abs,
+// степенной участок x^(−α) и экспоненциальный обрыв выше x_cut.
+// Доплеровский сдвиг x → x/(δ·lapse) смещает и обрыв, и область поглощения,
+// поэтому цвет меняется физически, а не подбором рампы.
+vec3 jetSpectrum(float shift) {
+  const vec3 NU = vec3(0.72, 1.00, 1.42);   // условные частоты каналов R, G, B
+  const float X_ABS = 0.42;
+  const float X_CUT = 3.40;
+  vec3 x = NU / max(shift, 0.05);
+  vec3 absorb = 1.0 - exp(-pow(x / X_ABS, 2.0));   // самопоглощение
+  vec3 cut = exp(-pow(x / X_CUT, 2.0));            // обрыв спектра электронов
+  vec3 spec = absorb * cut * pow(x, -JET_ALPHA);
+  return spec / max(max(spec.r, spec.g), spec.b);
 }
 
 // Излучение струи в точке x; toObs — единичный вектор от точки к наблюдателю.
@@ -234,50 +274,56 @@ vec3 jetEmission(vec3 x, vec3 toObs, float r) {
 
   // стратификация по сечению: спина (spine) + оболочка (sheath)
   float t = rho / R;
-  float ds = (t - 0.80) / 0.26;
-  float dp = t / 0.42;
-  float sheath = exp(-ds * ds);
-  float spine  = exp(-dp * dp);
+  float dsh = (t - 0.80) / 0.26;
+  float dsp = t / 0.42;
+  float sheath = exp(-dsh * dsh);
+  float spine  = exp(-dsp * dsp);
   if (sheath + spine < 1e-3) return vec3(0.0);
 
   float sgn = x.z > 0.0 ? 1.0 : -1.0;
-  float betaF = sqrt(1.0 - 1.0 / (JET_G_FAST * JET_G_FAST));
-  float betaS = sqrt(1.0 - 1.0 / (JET_G_SLOW * JET_G_SLOW));
 
-  // адвекция узлов наружу + геликоидальная структура магнитного поля
+  // ускорение потока: Γ растёт от Γ₀ у основания до Γ∞ вдали; мощность
+  // струи поднимает и предельный Лоренц-фактор
+  float accel = (az - z0) / az;
+  float gInf = 4.0 + 4.0 * uJetPower;
+  float gammaF = mix(JET_G0, gInf, accel);
+  float gammaS = mix(JET_G0_SH, 2.2, accel);
+
+  // вращение магнитосферы: Ω_H = a/(2 r₊) → нуль при a = 0 (нет увлечения)
+  float omegaH = uSpin / (2.0 * uRh);
+  vec3 phiHat = rho > 1e-4 ? vec3(-x.y, x.x, 0.0) / rho : vec3(0.0);
+
+  // гравитационное красное смещение: точный lapse Керра на оси, α = √(1 − 2r/(r²+a²))
+  float lapse = sqrt(max(1.0 - 2.0 * r / (r * r + uSpin * uSpin), 0.02));
+
+  float betaF, cosF, shiftF, betaS, cosS, shiftS;
+  jetFlow(gammaF, rho, sgn, omegaH, phiHat, toObs, lapse, betaF, cosF, shiftF);
+  jetFlow(gammaS, rho, sgn, omegaH, phiHat, toObs, lapse, betaS, cosS, shiftS);
+
+  // адвекция узлов (внутренние ударные волны) и геликоидальных линий поля
   float phase = az - betaF * uTime;
   float phi = atan(x.y, x.x);
   float knots = 0.5 + 0.5 * fbm(vec3(cos(phi) * 1.6, sin(phi) * 1.6, phase * 0.55));
   float helix = 0.5 + 0.5 * sin(2.0 * phi - 1.9 * phase + sgn * 0.7);
   float tex = mix(0.55 + 0.45 * knots, helix, 0.35);
 
-  // спад вдоль струи и яркая зона ускорения у основания
-  float fall = pow(az / z0, -1.25);
+  // излучательная способность ∝ n·B^(1+α): падает с расширением потока,
+  // с яркой зоной ускорения у основания
+  float jProf = pow(JET_R0 / R, 2.6);
   float dz = (az - z0) / (1.3 * z0);
-  float base = 1.0 + 3.0 * exp(-dz * dz);
-  float eps = tex * fall * base;
+  float base = 1.0 + 0.8 * exp(-dz * dz);
 
-  // тороидальное вращение потока (закрутка тем сильнее, чем больше спин ЧД)
-  vec3 phiHat = rho > 1e-4 ? vec3(-x.y, x.x, 0.0) / rho : vec3(0.0);
-  float swirl = 0.18 + 0.22 * uSpin;
-  vec3 bHat = normalize(vec3(0.0, 0.0, sgn) + swirl * phiHat);
+  // мощность: слайдер × вклад Блэндфорда–Знайека ∝ Ω_H² (нулевой при a = 0,
+  // остаётся только дисковый, «бландфорд–пейновский» компонент)
+  float fBZ = clamp(omegaH / OMEGA_MAX, 0.0, 1.4);
+  float power = uJetPower * (0.25 + 0.75 * fBZ * fBZ);
 
-  // гравитационное красное смещение у основания
-  float lapse = sqrt(max(1.0 - 1.6 / max(r, 0.6), 0.08));
-  float cosT = dot(bHat, toObs);
+  float eps = tex * jProf * base * power * JET_EMIS;
 
-  // сдвиг частоты ν_obs/ν_emit = δ·lapse/γ управляет и яркостью (δ^(3+α)), и цветом
-  float shiftF = clamp(lapse / (JET_G_FAST * (1.0 - betaF * cosT)), 0.05, 8.0);
-  float shiftS = clamp(lapse / (JET_G_SLOW * (1.0 - betaS * cosT)), 0.05, 8.0);
-  vec3 cool = vec3(0.60, 0.80, 1.00);   // приближающийся поток: голубовато-белый
-  vec3 dim  = vec3(0.85, 0.50, 0.45);   // сильно де-бустнутая часть: тусклая и красноватая
-  vec3 colF = mix(dim, cool, smoothstep(0.40, 2.00, shiftF));
-  vec3 colS = mix(dim, cool, smoothstep(0.25, 0.75, shiftS));
+  float wF = spine * 1.2 * jetBeam(gammaF, betaF, cosF, 1.8);
+  float wS = sheath * 2.4 * 0.6 * jetBeam(gammaS, betaS, cosS, 1.0);
 
-  float wF = spine * 1.2 * jetBeam(JET_G_FAST, betaF, cosT, 1.8);
-  float wS = sheath * 2.4 * 0.6 * jetBeam(JET_G_SLOW, betaS, cosT, 1.0);
-
-  return (colF * wF + colS * wS) * eps;
+  return (jetSpectrum(shiftF) * wF + jetSpectrum(shiftS) * wS) * eps;
 }
 
 // ---------------------------------------------------------------- фон
