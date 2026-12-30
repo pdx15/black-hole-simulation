@@ -29,6 +29,8 @@ uniform float uRout;     // внешний радиус диска
 uniform float uFpk;      // максимум потока диска (нормировка)
 uniform float uTemp;     // пиковая температура диска, K
 uniform float uDisk;
+uniform float uJet;      // вкл/выкл релятивистская струя
+uniform float uEsc;      // радиус выхода луча (зависит от наличия струи)
 uniform float uGrid;
 uniform float uHdrScale;
 uniform int   uMaxSteps;
@@ -195,6 +197,89 @@ vec4 diskEmission(vec3 xc, vec3 pc, float E) {
   return vec4(c, alpha);
 }
 
+// ---------------------------------------------------------------- релятивистская струя
+// Двухкомпонентная модель (spine–sheath), как в GRMHD-моделях: быстрая спина с
+// сильным доплеровским бустом и более медленная оболочка, доминирующая сбоку.
+const float JET_ZMAX  = 32.0;   // полудлина струи, M
+const float JET_G_FAST = 5.0;   // лоренц-фактор спины
+const float JET_G_SLOW = 1.7;   // лоренц-фактор оболочки
+const float JET_ALPHA = 0.7;    // спектральный индекс синхротронного спектра
+
+// Параболическая коллимация: R(z) ∝ sqrt(z - z0)
+float jetRadius(float az, float z0) {
+  return 0.75 + 1.05 * sqrt(max(az - z0, 0.0));
+}
+
+// Мягкое ограничение динамического диапазона: до предела значение равно
+// физическому δ^(3+α), выше — плавно насыщается (так же, как тонмаппинг кадра).
+float softCap(float x, float cap) {
+  return cap * tanh(x / cap);
+}
+
+// Доплеровский фактор δ = 1 / [γ (1 − β cos θ)] и наблюдаемое усиление δ^(3+α)
+float jetBeam(float gamma, float beta, float cosT, float cap) {
+  float delta = 1.0 / (gamma * (1.0 - beta * cosT));
+  return max(softCap(pow(clamp(delta, 0.02, 20.0), 3.0 + JET_ALPHA), cap), 0.004);
+}
+
+// Излучение струи в точке x; toObs — единичный вектор от точки к наблюдателю.
+vec3 jetEmission(vec3 x, vec3 toObs, float r) {
+  float z0 = uRh * 1.15 + 0.35;
+  float az = abs(x.z);
+  if (az < z0 || az > JET_ZMAX) return vec3(0.0);
+
+  float rho = length(x.xy);
+  float R = jetRadius(az, z0);
+  if (rho > R * 1.8) return vec3(0.0);
+
+  // стратификация по сечению: спина (spine) + оболочка (sheath)
+  float t = rho / R;
+  float ds = (t - 0.80) / 0.26;
+  float dp = t / 0.42;
+  float sheath = exp(-ds * ds);
+  float spine  = exp(-dp * dp);
+  if (sheath + spine < 1e-3) return vec3(0.0);
+
+  float sgn = x.z > 0.0 ? 1.0 : -1.0;
+  float betaF = sqrt(1.0 - 1.0 / (JET_G_FAST * JET_G_FAST));
+  float betaS = sqrt(1.0 - 1.0 / (JET_G_SLOW * JET_G_SLOW));
+
+  // адвекция узлов наружу + геликоидальная структура магнитного поля
+  float phase = az - betaF * uTime;
+  float phi = atan(x.y, x.x);
+  float knots = 0.5 + 0.5 * fbm(vec3(cos(phi) * 1.6, sin(phi) * 1.6, phase * 0.55));
+  float helix = 0.5 + 0.5 * sin(2.0 * phi - 1.9 * phase + sgn * 0.7);
+  float tex = mix(0.55 + 0.45 * knots, helix, 0.35);
+
+  // спад вдоль струи и яркая зона ускорения у основания
+  float fall = pow(az / z0, -1.25);
+  float dz = (az - z0) / (1.3 * z0);
+  float base = 1.0 + 3.0 * exp(-dz * dz);
+  float eps = tex * fall * base;
+
+  // тороидальное вращение потока (закрутка тем сильнее, чем больше спин ЧД)
+  vec3 phiHat = rho > 1e-4 ? vec3(-x.y, x.x, 0.0) / rho : vec3(0.0);
+  float swirl = 0.18 + 0.22 * uSpin;
+  vec3 bHat = normalize(vec3(0.0, 0.0, sgn) + swirl * phiHat);
+
+  // гравитационное красное смещение у основания
+  float lapse = sqrt(max(1.0 - 1.6 / max(r, 0.6), 0.08));
+  float cosT = dot(bHat, toObs);
+
+  // сдвиг частоты ν_obs/ν_emit = δ·lapse/γ управляет и яркостью (δ^(3+α)), и цветом
+  float shiftF = clamp(lapse / (JET_G_FAST * (1.0 - betaF * cosT)), 0.05, 8.0);
+  float shiftS = clamp(lapse / (JET_G_SLOW * (1.0 - betaS * cosT)), 0.05, 8.0);
+  vec3 cool = vec3(0.60, 0.80, 1.00);   // приближающийся поток: голубовато-белый
+  vec3 dim  = vec3(0.85, 0.50, 0.45);   // сильно де-бустнутая часть: тусклая и красноватая
+  vec3 colF = mix(dim, cool, smoothstep(0.40, 2.00, shiftF));
+  vec3 colS = mix(dim, cool, smoothstep(0.25, 0.75, shiftS));
+
+  float wF = spine * 1.2 * jetBeam(JET_G_FAST, betaF, cosT, 1.8);
+  float wS = sheath * 2.4 * 0.6 * jetBeam(JET_G_SLOW, betaS, cosT, 1.0);
+
+  return (colF * wF + colS * wS) * eps;
+}
+
 // ---------------------------------------------------------------- фон
 vec3 starLayer(vec3 d, float S, float r0, float fw, float dens, float band) {
   vec3 p = d * S;
@@ -303,10 +388,17 @@ void main() {
       }
     }
 
+    // излучение релятивистской струи (оптически тонкая среда, интегрируем по отрезку)
+    if (uJet > 0.5) {
+      vec3 xm = 0.5 * (x + xn);
+      float seg = length(xn - x);
+      if (seg > 0.0) col += T * jetEmission(xm, normalize(-dX2), rn) * seg;
+    }
+
     x = xn;
     p = pn;
     if (T < 0.01) break;
-    if (rn > uRout + 2.0 && dot(x, dX2) > 0.0) {
+    if (rn > uEsc && dot(x, dX2) > 0.0) {
       esc = true;
       dirOut = normalize(dX2);
       break;

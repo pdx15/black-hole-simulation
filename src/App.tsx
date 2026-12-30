@@ -12,6 +12,7 @@ interface Settings {
   bloom: number;
   speed: number;
   disk: boolean;
+  jet: boolean;
   grid: boolean;
   auto: boolean;
   quality: Quality;
@@ -24,6 +25,7 @@ const DEFAULTS: Settings = {
   bloom: 0.8,
   speed: 1,
   disk: true,
+  jet: true,
   grid: false,
   auto: true,
   quality: "auto",
@@ -247,6 +249,7 @@ export default function App() {
           exposure: st.exposure,
           bloom: st.bloom,
           disk: st.disk,
+          jet: st.jet,
           grid: st.grid,
           fov: 55,
           scale,
@@ -489,6 +492,7 @@ export default function App() {
 
           <section className="border-t border-white/10 pt-3 space-y-1">
             <Toggle label={tr.accretionDisk} checked={settings.disk} onChange={(v) => set("disk", v)} />
+            <Toggle label={tr.relativisticJet} checked={settings.jet} onChange={(v) => set("jet", v)} />
             <Toggle label={tr.celestialGrid} checked={settings.grid} onChange={(v) => set("grid", v)} />
             <Toggle label={tr.autoOrbit} checked={settings.auto} onChange={(v) => set("auto", v)} />
           </section>

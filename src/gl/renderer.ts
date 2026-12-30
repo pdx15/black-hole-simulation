@@ -11,6 +11,7 @@ export interface RenderState {
   exposure: number;
   bloom: number;
   disk: boolean;
+  jet: boolean;
   grid: boolean;
   fov: number; // градусы, вертикальный
   scale: number; // масштаб разрешения основного прохода (0..1)
@@ -260,6 +261,9 @@ export class BlackHoleRenderer {
     this.u1(p, "uFpk", diskFluxPeak(risco));
     this.u1(p, "uTemp", s.temp);
     this.u1(p, "uDisk", s.disk ? 1 : 0);
+    this.u1(p, "uJet", s.jet ? 1 : 0);
+    // струя простирается далеко вдоль оси — луч должен успеть её пройти
+    this.u1(p, "uEsc", s.jet ? 36 : 20);
     this.u1(p, "uGrid", s.grid ? 1 : 0);
     this.u1(p, "uHdrScale", this.hdrScale);
     this.u1i(p, "uMaxSteps", s.maxSteps);
