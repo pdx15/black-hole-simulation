@@ -13,6 +13,7 @@ interface Settings {
   speed: number;
   disk: boolean;
   jet: boolean;
+  jetPower: number;
   grid: boolean;
   auto: boolean;
   quality: Quality;
@@ -26,6 +27,7 @@ const DEFAULTS: Settings = {
   speed: 1,
   disk: true,
   jet: true,
+  jetPower: 1,
   grid: false,
   auto: true,
   quality: "auto",
@@ -250,6 +252,7 @@ export default function App() {
           bloom: st.bloom,
           disk: st.disk,
           jet: st.jet,
+          jetPower: st.jetPower,
           grid: st.grid,
           fov: 55,
           scale,
@@ -493,6 +496,19 @@ export default function App() {
           <section className="border-t border-white/10 pt-3 space-y-1">
             <Toggle label={tr.accretionDisk} checked={settings.disk} onChange={(v) => set("disk", v)} />
             <Toggle label={tr.relativisticJet} checked={settings.jet} onChange={(v) => set("jet", v)} />
+            {settings.jet && (
+              <div className="pl-3 pb-1">
+                <Slider
+                  label={tr.jetPower}
+                  value={settings.jetPower}
+                  min={0.2}
+                  max={2}
+                  step={0.05}
+                  onChange={(v) => set("jetPower", v)}
+                  format={(v) => `×${v.toFixed(2)}`}
+                />
+              </div>
+            )}
             <Toggle label={tr.celestialGrid} checked={settings.grid} onChange={(v) => set("grid", v)} />
             <Toggle label={tr.autoOrbit} checked={settings.auto} onChange={(v) => set("auto", v)} />
           </section>
