@@ -14,6 +14,11 @@ export default defineConfig({
   // и при открытии dist/index.html напрямую с диска.
   base: "./",
   plugins: [react(), tailwindcss(), viteSingleFile()],
+  // dev-сервер: разрешаем туннельные хосты песочницы/прокси (на сборку не влияет)
+  server: {
+    host: true,
+    allowedHosts: [".e2b.app"],
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

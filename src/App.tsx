@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BlackHoleRenderer } from "./gl/renderer";
 import { ergosphereEquator, horizonRadius, iscoRadius, photonOrbit } from "./gl/physics";
+import { LANGS, STRINGS, loadLang, saveLang, type Lang } from "./i18n";
 
 type Quality = "auto" | "low" | "mid" | "high";
 
@@ -17,7 +18,7 @@ interface Settings {
 }
 
 const DEFAULTS: Settings = {
-  spin: 0.95,
+  spin: 0,
   temp: 6500,
   exposure: 1,
   bloom: 0.8,
@@ -108,8 +109,28 @@ function Chip(props: { active?: boolean; onClick: () => void; children: React.Re
   );
 }
 
+/** Рендерит строку, выделяя фрагменты вида {{...}} моноширинным акцентным шрифтом. */
+function Rich({ text }: { text: string }) {
+  const parts = text.split(/(\{\{[^}]*\}\})/g);
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.startsWith("{{") && part.endsWith("}}") ? (
+          <span key={i} className="font-mono text-amber-200">
+            {part.slice(2, -2)}
+          </span>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [lang, setLangState] = useState<Lang>(loadLang);
+  const tr = STRINGS[lang];
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -117,6 +138,17 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= 1280 : true));
   const [infoOpen, setInfoOpen] = useState(false);
   const [hud, setHud] = useState({ fps: 0, scale: 0.6, dist: 36, incl: 80, w: 0, h: 0, hdr: true });
+
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    saveLang(next);
+  }, []);
+
+  // язык влияет на <html lang>, заголовок вкладки и aria-подписи
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = tr.htmlTitle;
+  }, [lang, tr]);
 
   const view = useRef({
     az: 0.6,
@@ -339,6 +371,9 @@ export default function App() {
     };
   }, [settings.spin]);
 
+  // известные ошибки рендерера показываем локализованно, остальные — как есть
+  const errorText = error && error.includes("WebGL2") ? tr.errorWebGL2 : error;
+
   return (
     <div className="fixed inset-0 bg-black text-slate-100 overflow-hidden select-none font-sans">
       <canvas
@@ -354,9 +389,9 @@ export default function App() {
       {error && (
         <div className="absolute inset-0 flex items-center justify-center p-6 bg-black/90">
           <div className="max-w-lg text-center">
-            <div className="text-2xl mb-3">Не удалось запустить визуализацию</div>
-            <div className="text-sm text-slate-400 whitespace-pre-wrap break-words">{error}</div>
-            <div className="text-xs text-slate-500 mt-4">Нужен браузер с поддержкой WebGL2 и включённым аппаратным ускорением.</div>
+            <div className="text-2xl mb-3">{tr.errorTitle}</div>
+            <div className="text-sm text-slate-400 whitespace-pre-wrap break-words">{errorText}</div>
+            <div className="text-xs text-slate-500 mt-4">{tr.errorHint}</div>
           </div>
         </div>
       )}
@@ -364,28 +399,50 @@ export default function App() {
       {/* Заголовок */}
       <header className="absolute top-0 left-0 p-4 sm:p-6 pointer-events-none max-w-[70vw]">
         <h1 className="text-lg sm:text-2xl font-light tracking-[0.2em] uppercase text-white/90">
-          Чёрная дыра <span className="text-amber-300">Керра</span>
+          {tr.titlePlain} <span className="text-amber-300">{tr.titleAccent}</span>
         </h1>
         <p className="text-[11px] sm:text-xs text-slate-400 mt-1 tracking-wide">
-          Трассировка геодезических света в реальном времени · метрика Керра · a/M = {settings.spin.toFixed(3)}
+          {tr.subtitle(settings.spin.toFixed(3))}
         </p>
       </header>
 
-      {/* Кнопка панели */}
-      <button
-        type="button"
-        onClick={() => setPanelOpen((o) => !o)}
-        className="absolute top-4 right-4 z-20 px-3 py-2 rounded-lg bg-black/50 backdrop-blur border border-white/15 text-xs uppercase tracking-widest text-slate-200 hover:bg-white/10"
-      >
-        {panelOpen ? "Скрыть" : "Настройки"}
-      </button>
+      {/* Переключатель языка + кнопка панели */}
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+        <div
+          role="group"
+          aria-label={tr.languageLabel}
+          className="flex items-center rounded-lg bg-black/50 backdrop-blur border border-white/15 overflow-hidden text-[11px] uppercase tracking-widest"
+        >
+          {LANGS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => setLang(l)}
+              aria-pressed={lang === l}
+              title={l === "en" ? "English" : "Русский"}
+              className={`px-2.5 py-2 transition-colors ${
+                lang === l ? "bg-amber-400/20 text-amber-200" : "text-slate-400 hover:bg-white/10 hover:text-slate-200"
+              }`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPanelOpen((o) => !o)}
+          className="px-3 py-2 rounded-lg bg-black/50 backdrop-blur border border-white/15 text-xs uppercase tracking-widest text-slate-200 hover:bg-white/10"
+        >
+          {panelOpen ? tr.hide : tr.settings}
+        </button>
+      </div>
 
       {/* Панель настроек */}
       {panelOpen && (
         <aside className="absolute z-10 top-16 right-4 w-[min(20rem,calc(100vw-2rem))] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-2xl bg-slate-950/70 backdrop-blur-md border border-white/10 p-4 space-y-4 shadow-2xl">
           <section className="space-y-3">
             <Slider
-              label="Спин a/M"
+              label={tr.spin}
               value={settings.spin}
               min={0}
               max={0.998}
@@ -394,7 +451,7 @@ export default function App() {
               format={(v) => v.toFixed(3)}
             />
             <Slider
-              label="Температура диска"
+              label={tr.diskTemp}
               value={settings.temp}
               min={2500}
               max={14000}
@@ -403,7 +460,7 @@ export default function App() {
               format={(v) => `${Math.round(v)} K`}
             />
             <Slider
-              label="Экспозиция"
+              label={tr.exposure}
               value={settings.exposure}
               min={0.3}
               max={3}
@@ -411,9 +468,16 @@ export default function App() {
               onChange={(v) => set("exposure", v)}
               format={(v) => `×${v.toFixed(2)}`}
             />
-            <Slider label="Свечение (bloom)" value={settings.bloom} min={0} max={2} step={0.05} onChange={(v) => set("bloom", v)} />
             <Slider
-              label="Скорость времени"
+              label={tr.bloom}
+              value={settings.bloom}
+              min={0}
+              max={2}
+              step={0.05}
+              onChange={(v) => set("bloom", v)}
+            />
+            <Slider
+              label={tr.timeSpeed}
               value={settings.speed}
               min={0}
               max={4}
@@ -424,34 +488,40 @@ export default function App() {
           </section>
 
           <section className="border-t border-white/10 pt-3 space-y-1">
-            <Toggle label="Аккреционный диск" checked={settings.disk} onChange={(v) => set("disk", v)} />
-            <Toggle label="Сетка небесной сферы" checked={settings.grid} onChange={(v) => set("grid", v)} />
-            <Toggle label="Автооблёт камеры" checked={settings.auto} onChange={(v) => set("auto", v)} />
+            <Toggle label={tr.accretionDisk} checked={settings.disk} onChange={(v) => set("disk", v)} />
+            <Toggle label={tr.celestialGrid} checked={settings.grid} onChange={(v) => set("grid", v)} />
+            <Toggle label={tr.autoOrbit} checked={settings.auto} onChange={(v) => set("auto", v)} />
           </section>
 
           <section className="border-t border-white/10 pt-3">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-2">Ракурс</div>
+            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-2">{tr.view}</div>
             <div className="flex flex-wrap gap-1.5">
-              <Chip onClick={() => goTo(1, 34)}>Экватор</Chip>
-              <Chip onClick={() => goTo(12, 38)}>Наклон 12°</Chip>
-              <Chip onClick={() => goTo(35, 34)}>Наклон 35°</Chip>
-              <Chip onClick={() => goTo(88, 34)}>Вдоль оси</Chip>
-              <Chip onClick={() => goTo(-30, 34)}>Снизу</Chip>
-              <Chip onClick={() => goTo(8, 9)}>Вплотную</Chip>
+              <Chip onClick={() => goTo(1, 34)}>{tr.presets.equator}</Chip>
+              <Chip onClick={() => goTo(12, 38)}>{tr.presets.tilt12}</Chip>
+              <Chip onClick={() => goTo(35, 34)}>{tr.presets.tilt35}</Chip>
+              <Chip onClick={() => goTo(88, 34)}>{tr.presets.alongAxis}</Chip>
+              <Chip onClick={() => goTo(-30, 34)}>{tr.presets.fromBelow}</Chip>
+              <Chip onClick={() => goTo(8, 9)}>{tr.presets.closeUp}</Chip>
             </div>
           </section>
 
           <section className="border-t border-white/10 pt-3">
-            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-2">Качество</div>
+            <div className="text-[11px] uppercase tracking-wider text-slate-400 mb-2">{tr.quality}</div>
             <div className="flex flex-wrap gap-1.5">
-              <Chip active={settings.quality === "auto"} onClick={() => set("quality", "auto")}>Авто</Chip>
-              <Chip active={settings.quality === "low"} onClick={() => set("quality", "low")}>Низкое</Chip>
-              <Chip active={settings.quality === "mid"} onClick={() => set("quality", "mid")}>Среднее</Chip>
-              <Chip active={settings.quality === "high"} onClick={() => set("quality", "high")}>Высокое</Chip>
+              <Chip active={settings.quality === "auto"} onClick={() => set("quality", "auto")}>
+                {tr.qualityPresets.auto}
+              </Chip>
+              <Chip active={settings.quality === "low"} onClick={() => set("quality", "low")}>
+                {tr.qualityPresets.low}
+              </Chip>
+              <Chip active={settings.quality === "mid"} onClick={() => set("quality", "mid")}>
+                {tr.qualityPresets.mid}
+              </Chip>
+              <Chip active={settings.quality === "high"} onClick={() => set("quality", "high")}>
+                {tr.qualityPresets.high}
+              </Chip>
             </div>
-            <p className="text-[11px] text-slate-500 mt-2">
-              Рендер {hud.w}×{hud.h} · {hud.fps} к/с{hud.hdr ? "" : " · LDR"}
-            </p>
+            <p className="text-[11px] text-slate-500 mt-2">{tr.renderLine(hud.w, hud.h, hud.fps, hud.hdr)}</p>
           </section>
 
           <button
@@ -459,69 +529,56 @@ export default function App() {
             onClick={() => setInfoOpen(true)}
             className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-xs uppercase tracking-widest text-slate-300 hover:bg-white/10"
           >
-            Как это устроено
+            {tr.howItWorks}
           </button>
         </aside>
       )}
 
       {/* Физические параметры */}
       <div className="absolute left-4 bottom-4 sm:left-6 sm:bottom-6 rounded-xl bg-slate-950/60 backdrop-blur-md border border-white/10 px-4 py-3 text-xs font-mono leading-relaxed pointer-events-none">
-        <div className="text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-1 font-sans">Параметры (G = c = M = 1)</div>
-        <Row k="Горизонт r₊" v={phys.rh.toFixed(3)} />
-        <Row k="ISCO (прямая)" v={phys.isco.toFixed(3)} />
-        <Row k="Фот. орбита ↻" v={phys.phPro.toFixed(3)} />
-        <Row k="Фот. орбита ↺" v={phys.phRetro.toFixed(3)} />
-        <Row k="Эргосфера (экв.)" v={phys.ergo.toFixed(3)} />
+        <div className="text-[10px] uppercase tracking-[0.2em] text-slate-400 mb-1 font-sans">{tr.paramsTitle}</div>
+        <Row k={tr.rows.horizon} v={phys.rh.toFixed(3)} />
+        <Row k={tr.rows.isco} v={phys.isco.toFixed(3)} />
+        <Row k={tr.rows.photonPro} v={phys.phPro.toFixed(3)} />
+        <Row k={tr.rows.photonRetro} v={phys.phRetro.toFixed(3)} />
+        <Row k={tr.rows.ergosphere} v={phys.ergo.toFixed(3)} />
         <div className="h-px bg-white/10 my-1.5" />
-        <Row k="Расстояние" v={`${hud.dist.toFixed(1)} M`} />
-        <Row k="Наклонение" v={`${hud.incl.toFixed(0)}°`} />
+        <Row k={tr.rows.distance} v={`${hud.dist.toFixed(1)} M`} />
+        <Row k={tr.rows.inclination} v={`${hud.incl.toFixed(0)}°`} />
       </div>
 
       {/* Подсказка */}
       <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 text-[11px] text-slate-400 text-right pointer-events-none hidden sm:block">
-        <div>Перетаскивание — облёт вокруг дыры</div>
-        <div>Колесо / щипок — приблизить</div>
+        {tr.hintDesktop.map((line) => (
+          <div key={line}>{line}</div>
+        ))}
       </div>
       <div className="absolute bottom-4 right-4 text-[11px] text-slate-400 text-right pointer-events-none sm:hidden">
-        Тяните — облёт · щипок — масштаб
+        {tr.hintMobile}
       </div>
 
       {/* Окно с объяснением */}
       {infoOpen && (
-        <div className="absolute inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setInfoOpen(false)}>
+        <div
+          className="absolute inset-0 z-30 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setInfoOpen(false)}
+        >
           <div
             className="max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-950/95 border border-white/15 p-6 text-sm text-slate-300 space-y-3 leading-relaxed"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-lg text-white tracking-wide">Как это устроено</h2>
-            <p>
-              Для каждого пикселя экрана в шейдере численно интегрируется нулевая геодезическая — траектория фотона в
-              пространстве-времени вращающейся чёрной дыры (метрика Керра в координатах Керра–Шильда, гамильтониан{" "}
-              <span className="font-mono text-amber-200">H = ½ g^μν p_μ p_ν</span>). Лучи трассируются от камеры назад во времени:
-              они либо падают под горизонт (чёрная тень), либо пересекают диск, либо улетают к далёким звёздам.
-            </p>
-            <p>
-              Это даёт гравитационное линзирование «из первых принципов»: кольцо Эйнштейна, множественные изображения звёзд,
-              вторичное изображение диска над и под тенью, а также фотонное кольцо. Критический прицельный параметр теней
-              проверен численно: 3√3 M ≈ 5,196 M при a = 0.
-            </p>
-            <p>
-              Вращение (эффект Лензе–Тирринга) сплющивает тень и сдвигает её в сторону вращения — ось вращения направлена вверх
-              (+Z). Диск — тонкий, кеплеровский, излучает как абсолютно чёрное тело с профилем температуры в духе Новикова–Торна;
-              внутренний край — ISCO. Для каждого луча считается полный релятивистский сдвиг частоты{" "}
-              <span className="font-mono text-amber-200">g = 1 / [uᵗ (1 − Ω L_z/E)]</span>: доплеровское и гравитационное
-              смещение цвета, релятивистское усиление яркости (∝ g⁴) — приближающаяся сторона диска ярче и голубее.
-            </p>
-            <p className="text-slate-400">
-              Фон — процедурные звёзды и Млечный Путь. Включите «Сетку небесной сферы», чтобы увидеть, как искажаются
-              линии широты и долготы. Разрешение подстраивается автоматически, чтобы сохранять плавность.
-            </p>
+            <h2 className="text-lg text-white tracking-wide">{tr.info.title}</h2>
+            {tr.info.paragraphs.map((p, i) => (
+              <p key={i} className={i === tr.info.paragraphs.length - 1 ? "text-slate-400" : undefined}>
+                <Rich text={p} />
+              </p>
+            ))}
             <button
               type="button"
               onClick={() => setInfoOpen(false)}
               className="px-4 py-2 rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs uppercase tracking-widest"
             >
-              Закрыть
+              {tr.info.close}
             </button>
           </div>
         </div>
