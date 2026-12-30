@@ -6,7 +6,7 @@ Real-time, physically based visualization of a rotating (Kerr) black hole, rende
 
 All quantities are expressed in geometrized units, **G = c = M = 1**, so lengths are in units of the black hole mass M and the spin is the dimensionless `a/M`.
 
-> The on-screen user interface is currently in Russian; this README documents the same controls and physics in English.
+> The interface is fully localized: **English is the default language**, Russian is available via the `EN` / `RU` toggle in the top-right corner. The choice is remembered in `localStorage`, and both `<html lang>` and the document title follow it.
 
 ---
 
@@ -50,18 +50,19 @@ Optional URL parameter: `?scale=0.5` forces a fixed internal render scale betwee
 | Drag (mouse / touch) | Orbit the camera around the hole, with inertia after release |
 | Wheel / pinch | Zoom (camera distance clamped to 4.5–120 M) |
 | Settings button (top right) | Open/close the control panel |
+| Language toggle (top right, `EN` / `RU`) | Switch interface language; English by default |
 | Preset view chips | Equator, tilt 12°, tilt 35°, along the axis, from below, close-up |
 
 ### Control panel
 
-* **Spin `a/M`** — 0 … 0.998 (extremal limit is excluded to stay numerically stable).
+* **Spin `a/M`** — 0 … 0.998, default **0.00** (non-rotating Schwarzschild hole; raise it to see frame dragging). The extremal limit is excluded to stay numerically stable.
 * **Disk temperature** — 2500 … 14000 K, sets the blackbody temperature scale of the disk.
 * **Exposure** — ×0.3 … ×3.
 * **Bloom** — 0 … 2, strength of the two-scale glare pass.
 * **Time speed** — ×0 … ×4, controls the accretion-disk advection speed.
 * **Toggles** — accretion disk, celestial grid (shows the lensing of latitude/longitude lines), automatic camera orbit.
 * **Quality** — Auto / Low / Mid / High. Auto adapts the internal resolution from a frame-time EMA to keep the frame rate smooth.
-* **"How it works"** — in-app explanation of the physics being rendered.
+* **"How it works" / "Как это устроено"** — in-app explanation of the physics being rendered, in the selected language.
 
 A HUD in the bottom-left corner always shows the analytic parameters for the current spin (see below), the camera distance in M and the inclination in degrees.
 
@@ -115,6 +116,8 @@ Computed exactly in closed form in `src/gl/physics.ts` for the current spin, and
 | Photon orbit, retrograde | `2(1 + cos(⅔ arccos(+a)))` | 3.955 |
 | Ergosphere (equator) | `2M` (independent of spin) | 2.000 |
 
+The slider starts at `a = 0`, so the default view is the non-rotating case: horizon `2.000`, ISCO `6.000`, photon sphere `3.000` (both directions) and ergosphere `2.000`.
+
 At `a = 0` these reduce to the Schwarzschild values `r₊ = 2M`, `ISCO = 6M`, photon sphere `3M`, and the shadow radius becomes `3√3 M`.
 
 ---
@@ -130,6 +133,7 @@ At `a = 0` these reduce to the Schwarzschild values `r₊ = 2M`, `ISCO = 6M`, ph
     ├── main.tsx                  # React bootstrap
     ├── index.css                 # Tailwind entry
     ├── App.tsx                   # UI, control panel, camera controls, render loop, HUD
+    ├── i18n.ts                   # EN/RU interface strings, default language, persistence
     ├── utils/cn.ts               # class-name helper
     └── gl/
         ├── physics.ts            # closed-form Kerr quantities (horizon, ISCO, photon orbits, flux peak)

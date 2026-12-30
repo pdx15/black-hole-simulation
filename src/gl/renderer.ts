@@ -57,7 +57,7 @@ export class BlackHoleRenderer {
       powerPreference: "high-performance",
       preserveDrawingBuffer: false,
     });
-    if (!gl) throw new Error("WebGL2 не поддерживается этим браузером или устройством.");
+    if (!gl) throw new Error("WebGL2 is not supported by this browser or device.");
     this.gl = gl;
 
     const extF = gl.getExtension("EXT_color_buffer_float");
@@ -97,7 +97,7 @@ export class BlackHoleRenderer {
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
       const log = gl.getShaderInfoLog(sh);
       gl.deleteShader(sh);
-      throw new Error("Ошибка компиляции шейдера: " + log);
+      throw new Error("Shader compilation error: " + log);
     }
     return sh;
   }
@@ -109,7 +109,7 @@ export class BlackHoleRenderer {
     gl.attachShader(prog, this.compile(gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error("Ошибка линковки шейдера: " + gl.getProgramInfoLog(prog));
+      throw new Error("Shader link error: " + gl.getProgramInfoLog(prog));
     }
     const loc = new Map<string, WebGLUniformLocation | null>();
     const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS) as number;
