@@ -22,6 +22,7 @@ export interface Strings {
   timeSpeed: string;
 
   accretionDisk: string;
+  relativisticJet: string;
   celestialGrid: string;
   autoOrbit: string;
 
@@ -79,6 +80,7 @@ const EN: Strings = {
   timeSpeed: "Time speed",
 
   accretionDisk: "Accretion disk",
+  relativisticJet: "Relativistic jet",
   celestialGrid: "Celestial grid",
   autoOrbit: "Auto camera orbit",
 
@@ -122,6 +124,7 @@ const EN: Strings = {
       "For every pixel on screen the shader numerically integrates a null geodesic — the path of a photon through the spacetime of a rotating black hole (the Kerr metric in Kerr–Schild coordinates, Hamiltonian {{H = ½ g^μν p_μ p_ν}}). Rays are traced backwards in time from the camera: they either fall below the horizon (the black shadow), cross the disk, or escape towards distant stars.",
       "This is gravitational lensing from first principles: the Einstein ring, multiple images of stars, the secondary image of the disk above and below the shadow, and the photon ring. The critical impact parameter of the shadow was verified numerically: 3√3 M ≈ 5.196 M at a = 0.",
       "Rotation (the Lense–Thirring effect) flattens the shadow and shifts it in the direction of spin — the rotation axis points up (+Z). The disk is thin and Keplerian and radiates as a black body with a Novikov–Thorne-like temperature profile; its inner edge is the ISCO. For every ray the full relativistic frequency shift is computed, {{g = 1 / [uᵗ (1 − Ω L_z/E)]}}: Doppler and gravitational colour shift plus relativistic brightening (∝ g⁴) — the approaching side of the disk is brighter and bluer.",
+      "The jet is a two-component, optically thin outflow along the spin axis (Kerr–Schild +Z): a fast spine (γ = 5) surrounded by a slower sheath (γ = 1.7), both collimated as {{R(z) ∝ √(z − z₀)}}. The observed brightness follows the relativistic beaming law {{I_obs = δ^(3+α) I_emit}} with {{δ = 1/[γ(1 − β cos θ)]}} and a synchrotron index α = 0.7, combined with the gravitational redshift of the launch region. That is why the approaching jet is strongly brightened and blue-shifted, the counter-jet is almost invisible, and knots, helical field lines and the bright acceleration zone near the base are advected outward at the flow speed while the toroidal rotation of the flow makes the jet asymmetric side-to-side.",
       "The background is procedural: stars and the Milky Way. Enable the celestial grid to see how latitude and longitude lines get distorted. Resolution adapts automatically to keep the motion smooth.",
     ],
     close: "Close",
@@ -145,6 +148,7 @@ const RU: Strings = {
   timeSpeed: "Скорость времени",
 
   accretionDisk: "Аккреционный диск",
+  relativisticJet: "Релятивистская струя",
   celestialGrid: "Сетка небесной сферы",
   autoOrbit: "Автооблёт камеры",
 
@@ -188,6 +192,7 @@ const RU: Strings = {
       "Для каждого пикселя экрана в шейдере численно интегрируется нулевая геодезическая — траектория фотона в пространстве-времени вращающейся чёрной дыры (метрика Керра в координатах Керра–Шильда, гамильтониан {{H = ½ g^μν p_μ p_ν}}). Лучи трассируются от камеры назад во времени: они либо падают под горизонт (чёрная тень), либо пересекают диск, либо улетают к далёким звёздам.",
       "Это даёт гравитационное линзирование «из первых принципов»: кольцо Эйнштейна, множественные изображения звёзд, вторичное изображение диска над и под тенью, а также фотонное кольцо. Критический прицельный параметр тени проверен численно: 3√3 M ≈ 5,196 M при a = 0.",
       "Вращение (эффект Лензе–Тирринга) сплющивает тень и сдвигает её в сторону вращения — ось вращения направлена вверх (+Z). Диск — тонкий, кеплеровский, излучает как абсолютно чёрное тело с профилем температуры в духе Новикова–Торна; внутренний край — ISCO. Для каждого луча считается полный релятивистский сдвиг частоты {{g = 1 / [uᵗ (1 − Ω L_z/E)]}}: доплеровское и гравитационное смещение цвета, релятивистское усиление яркости (∝ g⁴) — приближающаяся сторона диска ярче и голубее.",
+      "Струя — двухкомпонентный оптически тонкий поток вдоль оси вращения (Kerr–Schild +Z): быстрая спина (γ = 5) в более медленной оболочке (γ = 1.7), коллимированные как {{R(z) ∝ √(z − z₀)}}. Наблюдаемая яркость подчиняется закону релятивистского усиления {{I_obs = δ^(3+α) I_emit}} при {{δ = 1/[γ(1 − β cos θ)]}} и синхротронном индексе α = 0.7, вместе с гравитационным красным смещением зоны запуска. Поэтому приближающаяся струя ярче и голубее, контр-струя почти не видна, а узлы, спиральные линии поля и яркая зона ускорения у основания уносятся наружу со скоростью потока; тороидальное вращение делает струю асимметричной по азимуту.",
       "Фон — процедурные звёзды и Млечный Путь. Включите «Сетку небесной сферы», чтобы увидеть, как искажаются линии широты и долготы. Разрешение подстраивается автоматически, чтобы сохранять плавность.",
     ],
     close: "Закрыть",
