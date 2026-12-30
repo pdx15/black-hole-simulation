@@ -256,9 +256,13 @@ vec3 jetSpectrum(float shift) {
   const float X_ABS = 0.42;
   const float X_CUT = 3.40;
   vec3 x = NU / max(shift, 0.05);
-  vec3 absorb = 1.0 - exp(-pow(x / X_ABS, 2.0));   // самопоглощение
-  vec3 cut = exp(-pow(x / X_CUT, 2.0));            // обрыв спектра электронов
-  vec3 spec = absorb * cut * pow(x, -JET_ALPHA);
+  // NB: в GLSL ES 3.00 нет перегрузки pow(genType, float) — квадраты берём
+  // умножением, а степень — вектором показателя.
+  vec3 xa = x / X_ABS;
+  vec3 xc = x / X_CUT;
+  vec3 absorb = 1.0 - exp(-xa * xa);   // самопоглощение ниже x_abs
+  vec3 cut = exp(-xc * xc);            // обрыв спектра электронов выше x_cut
+  vec3 spec = absorb * cut * pow(x, vec3(-JET_ALPHA));
   return spec / max(max(spec.r, spec.g), spec.b);
 }
 

@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check shaders
+        run: npm run check:shaders
+
       - name: Type check
         run: npx tsc --noEmit
 

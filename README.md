@@ -21,13 +21,16 @@ npm ci
 # 2. Start the dev server with hot reload
 npm run dev          # → http://localhost:5173
 
-# 3. Type-check (TypeScript strict mode, no emit)
+# 3. Static shader check (no GPU needed: catches GLSL ES 3.00 hazards such as pow(vec3, float))
+npm run check:shaders
+
+# 4. Type-check (TypeScript strict mode, no emit)
 npx tsc --noEmit
 
-# 4. Production build (single self-contained dist/index.html)
+# 5. Production build (single self-contained dist/index.html)
 npm run build
 
-# 5. Preview the production build locally
+# 6. Preview the production build locally
 npm run preview      # → http://localhost:4173
 ```
 
